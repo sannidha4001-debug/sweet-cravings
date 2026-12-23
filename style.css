@@ -309,3 +309,13 @@ img{max-width:100%}
 .adm-row-a .del{color:#a02828;border-color:#e9b9b9}
 .adm-row-a .del:hover{background:#a02828;color:#fff}
 @media(max-width:600px){.adm-row{grid-template-columns:56px 1fr}.adm-row-a{grid-column:1/-1;justify-content:flex-start}.adm-row img{width:56px;height:56px}}
+
+/* ===== hero photo slider ===== */
+.hero-frame{position:relative}
+.hero-track{display:flex;height:100%;width:100%;will-change:transform}
+.hero-slide{flex:0 0 100%;height:100%;display:block;position:relative}
+.hero-slide img{width:100%;height:100%;object-fit:cover;display:block}
+.hero-slide span{position:absolute;left:0;right:0;bottom:0;padding:46px 22px 24px;color:#fff;font-family:var(--serif);font-size:26px;font-weight:600;line-height:1.1;background:linear-gradient(180deg,transparent,rgba(40,22,30,.62))}
+.hero-dots{position:absolute;left:0;right:0;bottom:12px;display:flex;justify-content:center;gap:7px;z-index:3}
+.hero-dots button{width:8px;height:8px;border-radius:8px;border:0;padding:0;background:rgba(255,255,255,.6);cursor:pointer;transition:.35s}
+.hero-dots button.on{width:24px;background:#fff}

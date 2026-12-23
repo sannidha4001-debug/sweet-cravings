@@ -103,6 +103,36 @@
       : '<div class="empty-state"><b>No cakes here yet</b>New cakes are coming soon. <a href="index.html#cakes" style="text-decoration:underline">See all cakes</a></div>';
   }
 
+
+  /* ---------- hero photo slider (all cake photos) ---------- */
+  function heroSlider() {
+    var frame = $('heroSlider'); if (!frame) return;
+    var items = [];
+    CAKES.forEach(function (c) { (c.images || []).forEach(function (u, i) { if (u) items.push({ src: u, id: c.id, name: c.name, cover: i === 0 }); }); });
+    items = items.filter(function (x) { return x.cover; }).concat(items.filter(function (x) { return !x.cover; })).slice(0, 10);
+    if (!items.length) return;
+    function slide(x) { return '<a class="hero-slide" href="' + cakeHref({ id: x.id }) + '"><img alt="' + esc(x.name) + '" src="' + esc(x.src) + '"><span>' + esc(x.name) + '</span></a>'; }
+    var n = items.length;
+    frame.innerHTML = '<div class="hero-track" id="heroTrack">' + items.map(slide).join('') + (n > 1 ? slide(items[0]) : '') + '</div>' +
+      (n > 1 ? '<div class="hero-dots">' + items.map(function (x, k) { return '<button type="button" aria-label="Photo ' + (k + 1) + '" data-k="' + k + '"></button>'; }).join('') + '</div>' : '');
+    if (n < 2) return;
+    var track = $('heroTrack'), dots = frame.querySelectorAll('.hero-dots button'), i = 0, timer = null;
+    function mark() { dots.forEach(function (d, k) { d.classList.toggle('on', k === i % n); }); }
+    function go(to) { i = to; track.style.transition = 'transform .6s cubic-bezier(.65,0,.35,1)'; track.style.transform = 'translateX(-' + (i * 100) + '%)'; mark(); }
+    track.addEventListener('transitionend', function (e) {
+      if (e.target !== track) return;
+      if (i >= n) { track.style.transition = 'none'; i = 0; track.style.transform = 'translateX(0)'; mark(); }
+    });
+    function play() { stop(); timer = setInterval(function () { go(i + 1); }, 2100); }
+    function stop() { if (timer) { clearInterval(timer); timer = null; } }
+    frame.addEventListener('mouseenter', stop); frame.addEventListener('mouseleave', play);
+    frame.querySelector('.hero-dots').addEventListener('click', function (e) { var b = e.target.closest('[data-k]'); if (b) { go(Number(b.getAttribute('data-k'))); play(); } });
+    var sx = null;
+    frame.addEventListener('touchstart', function (e) { sx = e.touches[0].clientX; stop(); }, { passive: true });
+    frame.addEventListener('touchend', function (e) { if (sx !== null) { var dx = e.changedTouches[0].clientX - sx; if (Math.abs(dx) > 40) go(dx < 0 ? Math.min(i + 1, n) : Math.max(i - 1, 0)); sx = null; } play(); });
+    mark(); play();
+  }
+
   /* ---------- single cake page ---------- */
   var pdq = 1, current = null;
   function cakePage() {
@@ -244,5 +274,5 @@
   var isCake = document.body.getAttribute('data-page') === 'cake';
   if ($('grid')) $('grid').innerHTML = '<div class="empty-state">Loading cakes...</div>';
   if ($('cakePage')) $('cakePage').innerHTML = '<div class="empty-state">Loading...</div>';
-  loadData().then(function () { if (isCake) cakePage(); else home(); }).catch(showError);
+  loadData().then(function () { if (isCake) cakePage(); else { home(); heroSlider(); } }).catch(showError);
 })();
