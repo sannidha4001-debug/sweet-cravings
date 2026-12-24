@@ -1,8 +1,8 @@
-/* Sweet Cravings - site logic. You do NOT need to edit this file. Edit data.js instead. */
+/* Sweet Cravings - site logic. You do NOT need to edit this file. */
 (function () {
   'use strict';
   var S = window.SHOP, CATS = [], CAKES = [];
-  var CART_KEY = 'sweetCravingsCart_gh1', cart = [];
+  var CART_KEY = 'sweetCravingsCart_gh2', cart = [];
   try { cart = JSON.parse(localStorage.getItem(CART_KEY) || '[]'); if (!Array.isArray(cart)) cart = []; } catch (e) { cart = []; }
 
   var WA_ICON = '<svg class="ic" viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0-7.7 13.6L3 21l4.5-1.2A9 9 0 1 0 12 3z"/></svg>';
@@ -16,11 +16,19 @@
   function waLink(t) { return 'https://wa.me/' + S.whatsapp + '?text=' + encodeURIComponent(t); }
   function cakeHref(c) { return 'cake.html?id=' + encodeURIComponent(c.id); }
   function cakeUrl(c) { return new URL(cakeHref(c), location.href).href; }
+  function catHref(key) { return 'index.html?cat=' + encodeURIComponent(key) + '#cakes'; }
   function cats(c) { return [].concat(c.category || []); }
   function catName(key) { var m = CATS.filter(function (x) { return x.key === key; })[0]; return m ? m.name : key; }
   function byId(id) { return CAKES.filter(function (c) { return c.id === id; })[0]; }
   function cover(c) { return (c.images && c.images[0]) || ''; }
   function param(n) { return new URLSearchParams(location.search).get(n) || ''; }
+  function sizesOf(c) { return c.sizes || []; }
+  function hasOptions(c) { return sizesOf(c).length > 0 || (c.extras || []).length > 0; }
+  function priceLabel(c) {
+    var s = sizesOf(c);
+    if (s.length) { var m = Math.min.apply(null, s.map(function (x) { return x.price || 0; })); return m > 0 ? 'From ' + money(m) : 'Price on request'; }
+    return priceText(c.price);
+  }
   function toast(msg) { var t = $('scToast'); if (!t) return; t.textContent = msg; t.classList.add('show'); clearTimeout(toast._t); toast._t = setTimeout(function () { t.classList.remove('show'); }, 2000); }
 
   /* photo that fails to load -> pink placeholder */
@@ -28,6 +36,29 @@
     var t = e.target;
     if (t && t.tagName === 'IMG' && !t.getAttribute('data-fb')) { t.setAttribute('data-fb', '1'); t.src = PH; }
   }, true);
+
+  /* ---------- generic smooth slider ---------- */
+  function slider(frame, slides, o) {
+    o = o || {}; var n = slides.length; if (!n) return;
+    function sl(h) { return '<div class="sl-slide">' + h + '</div>'; }
+    frame.innerHTML = '<div class="sl-track">' + slides.map(sl).join('') + (n > 1 ? sl(slides[0]) : '') + '</div>' +
+      (o.dots && n > 1 ? '<div class="sl-dots">' + slides.map(function (x, k) { return '<button type="button" aria-label="Slide ' + (k + 1) + '" data-k="' + k + '"></button>'; }).join('') + '</div>' : '');
+    if (n < 2) return;
+    var track = frame.firstChild, dots = frame.querySelectorAll('.sl-dots button'), i = 0, timer = null, speed = o.speed || 600;
+    function mark() { dots.forEach(function (d, k) { d.classList.toggle('on', k === i % n); }); }
+    function snap() { track.style.transition = 'none'; i = 0; track.style.transform = 'translateX(0)'; void track.offsetWidth; }
+    function go(to) {
+      if (i >= n) snap();
+      i = to; track.style.transition = 'transform ' + speed + 'ms cubic-bezier(.65,0,.35,1)'; track.style.transform = 'translateX(-' + (i * 100) + '%)'; mark();
+    }
+    track.addEventListener('transitionend', function (e) { if (e.target === track && i >= n) { snap(); mark(); } });
+    function stop() { if (timer) { clearInterval(timer); timer = null; } }
+    function play() { stop(); timer = setInterval(function () { if (!document.hidden) go(i + 1); }, o.interval || 2000); }
+    frame.addEventListener('mouseenter', stop); frame.addEventListener('mouseleave', play);
+    var db = frame.querySelector('.sl-dots');
+    if (db) db.addEventListener('click', function (e) { var b = e.target.closest('[data-k]'); if (b) { go(Number(b.getAttribute('data-k'))); play(); } });
+    mark(); setTimeout(play, o.delay || 0);
+  }
 
   /* ---------- shared layout ---------- */
   function layout() {
@@ -76,25 +107,55 @@
   /* ---------- home page ---------- */
   function cardHtml(c) {
     var first = cats(c)[0];
+    var actions = hasOptions(c)
+      ? '<div class="actions"><a class="add-btn opt-btn" href="' + cakeHref(c) + '">Choose size &amp; order</a></div>'
+      : '<div class="actions"><button class="add-btn" data-act="add" data-id="' + esc(c.id) + '" type="button">Add to cart</button>' +
+        '<button class="wa-mini" data-act="quick" data-id="' + esc(c.id) + '" type="button">' + WA_ICON + 'Order</button></div>';
     return '<article class="product-card">' +
       '<a class="product-photo" href="' + cakeHref(c) + '"><img loading="lazy" alt="' + esc(c.name) + '" src="' + esc(cover(c)) + '"><span class="badge">' + esc(first ? catName(first) : 'Freshly baked') + '</span></a>' +
       '<div class="product-info"><h3><a href="' + cakeHref(c) + '">' + esc(c.name) + '</a></h3>' +
       '<p>' + esc(c.description || 'Freshly baked and finished with love.') + '</p>' +
-      '<div class="product-bottom"><div class="price">' + priceText(c.price) + '</div>' +
-      '<div class="actions"><button class="add-btn" data-act="add" data-id="' + esc(c.id) + '" type="button">Add to cart</button>' +
-      '<button class="wa-mini" data-act="quick" data-id="' + esc(c.id) + '" type="button">' + WA_ICON + 'Order</button></div></div></div></article>';
+      '<div class="product-bottom"><div class="price">' + priceLabel(c) + '</div>' + actions + '</div></div></article>';
   }
+  function cakesOf(key) { return CAKES.filter(function (c) { return cats(c).indexOf(key) !== -1; }); }
+
+  function banner() {
+    var box = $('catBanner'); if (!box) return;
+    var groups = CATS.map(function (c) { return { cat: c, cakes: cakesOf(c.key) }; }).filter(function (g) { return g.cakes.length; });
+    if (!groups.length) { box.style.display = 'none'; return; }
+    var rounds = Math.min(3, Math.max.apply(null, groups.map(function (g) { return g.cakes.length; })));
+    var seq = [];
+    for (var r = 0; r < rounds; r++) groups.forEach(function (g) { if (g.cakes[r]) seq.push({ cat: g.cat, cake: g.cakes[r] }); });
+    var slides = seq.map(function (x) {
+      return '<a class="bn-slide" href="' + catHref(x.cat.key) + '"><div class="bn-text"><span class="eyebrow">Shop by category</span><b>' + esc(x.cat.name) + '</b>' +
+        '<p>' + esc(x.cake.name) + ' &middot; ' + esc(priceLabel(x.cake)) + '</p><span class="bn-go">Explore &rarr;</span></div>' +
+        '<div class="bn-photo"><img alt="' + esc(x.cake.name) + '" src="' + esc(cover(x.cake)) + '"></div></a>';
+    });
+    box.style.display = 'block';
+    slider($('bnFrame'), slides, { interval: 1000, speed: 450, dots: true });
+  }
+
   function home() {
     var cur = param('cat');
     var grid = $('catGrid');
     if (!CATS.length) { $('categories').style.display = 'none'; }
-    else grid.innerHTML = CATS.map(function (c) {
-      return '<a class="cat-card" href="index.html?cat=' + encodeURIComponent(c.key) + '#cakes">' + (c.img ? '<img loading="lazy" alt="' + esc(c.name) + '" src="' + esc(c.img) + '">' : '') + '<span>' + esc(c.name) + '<small>Explore</small></span></a>';
-    }).join('');
+    else {
+      grid.innerHTML = CATS.map(function (c) {
+        return '<a class="cat-card" href="' + catHref(c.key) + '"><div class="cat-media"></div><span>' + esc(c.name) + '<small>Explore</small></span></a>';
+      }).join('');
+      grid.querySelectorAll('.cat-card').forEach(function (card, idx) {
+        var c = CATS[idx], slides = [];
+        if (c.img) slides.push('<img alt="' + esc(c.name) + '" src="' + esc(c.img) + '">');
+        cakesOf(c.key).slice(0, 6).forEach(function (k) { if (cover(k)) slides.push('<img alt="' + esc(k.name) + '" src="' + esc(cover(k)) + '">'); });
+        var media = card.querySelector('.cat-media');
+        if (!slides.length) { media.remove(); return; }
+        slider(media, slides, { interval: 2200, speed: 700, delay: 600 + Math.round(Math.random() * 1600) });
+      });
+    }
 
     $('catTabs').innerHTML = CATS.length
       ? '<a href="index.html#cakes" class="' + (cur ? '' : 'on') + '">All</a>' + CATS.map(function (c) {
-        return '<a href="index.html?cat=' + encodeURIComponent(c.key) + '#cakes" class="' + (c.key === cur ? 'on' : '') + '">' + esc(c.name) + '</a>';
+        return '<a href="' + catHref(c.key) + '" class="' + (c.key === cur ? 'on' : '') + '">' + esc(c.name) + '</a>';
       }).join('') : '';
     if (cur) $('cakesTitle').textContent = catName(cur);
 
@@ -102,7 +163,6 @@
     $('grid').innerHTML = list.length ? list.map(cardHtml).join('')
       : '<div class="empty-state"><b>No cakes here yet</b>New cakes are coming soon. <a href="index.html#cakes" style="text-decoration:underline">See all cakes</a></div>';
   }
-
 
   /* ---------- hero photo slider (all cake photos) ---------- */
   function heroSlider() {
@@ -118,12 +178,10 @@
     if (n < 2) return;
     var track = $('heroTrack'), dots = frame.querySelectorAll('.hero-dots button'), i = 0, timer = null;
     function mark() { dots.forEach(function (d, k) { d.classList.toggle('on', k === i % n); }); }
-    function go(to) { i = to; track.style.transition = 'transform .6s cubic-bezier(.65,0,.35,1)'; track.style.transform = 'translateX(-' + (i * 100) + '%)'; mark(); }
-    track.addEventListener('transitionend', function (e) {
-      if (e.target !== track) return;
-      if (i >= n) { track.style.transition = 'none'; i = 0; track.style.transform = 'translateX(0)'; mark(); }
-    });
-    function play() { stop(); timer = setInterval(function () { go(i + 1); }, 2100); }
+    function snap() { track.style.transition = 'none'; i = 0; track.style.transform = 'translateX(0)'; void track.offsetWidth; }
+    function go(to) { if (i >= n) snap(); i = to; track.style.transition = 'transform .6s cubic-bezier(.65,0,.35,1)'; track.style.transform = 'translateX(-' + (i * 100) + '%)'; mark(); }
+    track.addEventListener('transitionend', function (e) { if (e.target === track && i >= n) { snap(); mark(); } });
+    function play() { stop(); timer = setInterval(function () { if (!document.hidden) go(i + 1); }, 2100); }
     function stop() { if (timer) { clearInterval(timer); timer = null; } }
     frame.addEventListener('mouseenter', stop); frame.addEventListener('mouseleave', play);
     frame.querySelector('.hero-dots').addEventListener('click', function (e) { var b = e.target.closest('[data-k]'); if (b) { go(Number(b.getAttribute('data-k'))); play(); } });
@@ -134,7 +192,24 @@
   }
 
   /* ---------- single cake page ---------- */
-  var pdq = 1, current = null;
+  var pdq = 1, current = null, sel = { size: 0, extras: {} };
+  function selection(c) {
+    var sizes = sizesOf(c), sz = sizes.length ? sizes[sel.size] || sizes[0] : null;
+    var ex = (c.extras || []).filter(function (e) { return sel.extras[e.name]; });
+    var unit = (sz ? sz.price : c.price || 0) + ex.reduce(function (s, e) { return s + (e.price || 0); }, 0);
+    return { size: sz ? sz.label : '', extras: ex, unit: unit };
+  }
+  function buildItem(c, qty, msg) {
+    var s = selection(c);
+    return { id: c.id, title: c.name, price: s.unit, size: s.size, extras: s.extras.map(function (e) { return { name: e.name, price: e.price || 0 }; }), url: cakeUrl(c), image: cover(c), qty: qty, msg: msg || '' };
+  }
+  function plainItem(c, qty) { return { id: c.id, title: c.name, price: c.price || 0, size: '', extras: [], url: cakeUrl(c), image: cover(c), qty: qty || 1, msg: '' }; }
+  function updatePrice() {
+    if (!current) return;
+    var s = selection(current), q = $('pdQty'); if (q) q.textContent = pdq;
+    var p = $('pdPrice'); if (p) p.textContent = priceText(s.unit);
+    var t = $('pdTotal'); if (t) t.textContent = pdq > 1 && s.unit > 0 ? 'Total for ' + pdq + ': ' + money(s.unit * pdq) : '';
+  }
   function cakePage() {
     var c = current = byId(param('id'));
     var box = $('cakePage');
@@ -146,28 +221,45 @@
       var i = d.indexOf(':');
       return '<li>' + (i > 0 ? '<b>' + esc(d.slice(0, i)) + ':</b>' + esc(d.slice(i + 1)) : esc(d)) + '</li>';
     }).join('');
+    var sizes = sizesOf(c), ex = c.extras || [];
+    var opts =
+      (sizes.length ? '<span class="pd-field">Choose size</span><div class="opt-pills">' + sizes.map(function (s, i) {
+        return '<button type="button" class="opt' + (i === 0 ? ' on' : '') + '" data-act="size" data-i="' + i + '">' + esc(s.label) + '<small>' + esc(priceText(s.price)) + '</small></button>';
+      }).join('') + '</div>' : '') +
+      (ex.length ? '<span class="pd-field">Add extras (optional)</span><div class="opt-extras">' + ex.map(function (e) {
+        return '<label class="adm-check"><input type="checkbox" data-act="extra" data-name="' + esc(e.name) + '"> ' + esc(e.name) + ' <b>+' + money(e.price) + '</b></label>';
+      }).join('') + '</div>' : '');
+    sel = { size: 0, extras: {} }; pdq = 1;
     box.innerHTML =
       '<a class="back-link" href="index.html#cakes">&#8592; All cakes</a>' +
       '<div class="pd"><div><div class="gal-main"><img id="galMain" alt="' + esc(c.name) + '" src="' + esc(imgs[0]) + '"></div>' +
       (imgs.length > 1 ? '<div class="gal-thumbs">' + imgs.map(function (s, i) { return '<img class="' + (i ? '' : 'on') + '" data-act="thumb" data-src="' + esc(s) + '" alt="" src="' + esc(s) + '">'; }).join('') + '</div>' : '') + '</div>' +
       '<aside class="pd-panel"><div class="eyebrow">' + esc(cats(c).map(catName).join(' / ') || 'Sweet Cravings Signature') + '</div>' +
-      '<h1 class="pd-title">' + esc(c.name) + '</h1><div class="pd-price">' + priceText(c.price) + '</div>' + desc +
-      (meta ? '<ul class="pd-meta">' + meta + '</ul>' : '') +
+      '<h1 class="pd-title">' + esc(c.name) + '</h1><div class="pd-price" id="pdPrice"></div><div class="pd-total" id="pdTotal"></div>' + desc +
+      (meta ? '<ul class="pd-meta">' + meta + '</ul>' : '') + opts +
       '<span class="pd-field">Quantity</span><div class="stepper"><button data-act="qty-" type="button">&#8722;</button><b id="pdQty">1</b><button data-act="qty+" type="button">+</button></div>' +
       '<label class="pd-field" for="pdMsg">Message on cake (optional)</label><input class="pd-input" id="pdMsg" placeholder="e.g. Happy Birthday Rina!">' +
       '<label class="pd-field" for="pdDate">Delivery date (optional)</label><input class="pd-input" id="pdDate" type="date">' +
       '<div class="pd-actions"><button class="btn btn-wa btn-block" data-act="orderNow" type="button">' + WA_ICON + 'Order on WhatsApp</button>' +
       '<button class="btn btn-ghost btn-block" data-act="pdAdd" type="button">Add to cart</button></div>' +
       '<div class="pd-trust"><span>Order confirmed personally on WhatsApp</span><span>Custom size and design on request</span><span>Baked fresh for your date</span></div></aside></div>';
+    updatePrice();
   }
 
   /* ---------- cart ---------- */
   function save() { try { localStorage.setItem(CART_KEY, JSON.stringify(cart)); } catch (e) { } render(); }
-  function addItem(c, qty, msg) {
-    msg = msg || ''; var key = c.id + '|' + msg;
-    var it = cart.filter(function (x) { return x.key === key; })[0];
-    if (it) it.qty += qty; else cart.push({ key: key, id: c.id, title: c.name, price: c.price || 0, url: cakeUrl(c), image: cover(c), qty: qty, msg: msg });
-    save(); toast(c.name + ' added to cart');
+  function addItem(it) {
+    it.key = [it.id, it.size, it.extras.map(function (e) { return e.name; }).join('+'), it.msg].join('|');
+    var f = cart.filter(function (x) { return x.key === it.key; })[0];
+    if (f) f.qty += it.qty; else cart.push(it);
+    save(); toast(it.title + ' added to cart');
+  }
+  function optText(x) {
+    var p = [];
+    if (x.size) p.push(esc(x.size));
+    if (x.extras && x.extras.length) p.push('+ ' + esc(x.extras.map(function (e) { return e.name; }).join(', ')));
+    if (x.msg) p.push('&quot;' + esc(x.msg) + '&quot;');
+    return p.join(' &middot; ');
   }
   function render() {
     var count = cart.reduce(function (s, x) { return s + x.qty; }, 0);
@@ -177,7 +269,8 @@
     var box = $('cartItems'); if (!box) return;
     if (!cart.length) { box.innerHTML = '<div class="empty-cart"><b>Your cart is empty</b>Your favourite cake will look lovely here.</div>'; return; }
     box.innerHTML = cart.map(function (x, i) {
-      return '<div class="cart-item"><img src="' + esc(x.image) + '" alt=""><div><h4>' + esc(x.title) + '</h4><small>' + esc(priceText(x.price)) + (x.msg ? ' &middot; "' + esc(x.msg) + '"' : '') + '</small>' +
+      var o = optText(x);
+      return '<div class="cart-item"><img src="' + esc(x.image) + '" alt=""><div><h4>' + esc(x.title) + '</h4><small>' + esc(priceText(x.price)) + ' each</small>' + (o ? '<small class="cart-opt">' + o + '</small>' : '') +
         '<div class="qty"><button type="button" data-act="minus" data-index="' + i + '">&minus;</button><b>' + x.qty + '</b><button type="button" data-act="plus" data-index="' + i + '">+</button><button class="remove" type="button" data-act="remove" data-index="' + i + '">Remove</button></div></div>' +
         '<div class="cart-sum">' + (x.price > 0 ? money(x.price * x.qty) : '') + '</div></div>';
     }).join('');
@@ -186,14 +279,17 @@
   function closeCart() { $('cartDrawer').classList.remove('open'); $('cartOverlay').classList.remove('open'); document.body.style.overflow = ''; }
 
   function itemLines(x, n) {
-    var l = [n + '. ' + x.title, 'Quantity: ' + x.qty, 'Price: ' + priceText(x.price)];
+    var l = [n + '. ' + x.title];
+    if (x.size) l.push('Size: ' + x.size);
+    if (x.extras && x.extras.length) l.push('Extras: ' + x.extras.map(function (e) { return e.name + (e.price > 0 ? ' (+' + money(e.price) + ')' : ''); }).join(', '));
+    l.push('Quantity: ' + x.qty, 'Price: ' + priceText(x.price) + (x.qty > 1 ? ' each' : ''));
     if (x.price > 0 && x.qty > 1) l.push('Subtotal: ' + money(x.price * x.qty));
     if (x.msg) l.push('Message on cake: ' + x.msg);
     l.push('Cake link: ' + x.url, '');
     return l;
   }
-  function single(c, qty, msg, date) {
-    var lines = ['Hello ' + S.name + '! I would like to order this cake:', ''].concat(itemLines({ title: c.name, qty: qty, price: c.price || 0, url: cakeUrl(c), msg: msg }, 1));
+  function single(it, date) {
+    var lines = ['Hello ' + S.name + '! I would like to order this cake:', ''].concat(itemLines(it, 1));
     if (date) lines.push('Delivery date: ' + date);
     lines.push('Please confirm availability, size and delivery details. Thank you!');
     window.open(waLink(lines.join('\n')), '_blank');
@@ -221,12 +317,17 @@
     var a = b.getAttribute('data-act'), id = b.getAttribute('data-id'), c = id ? byId(id) : null;
     if (a === 'openCart') openCart();
     else if (a === 'closeCart') closeCart();
-    else if (a === 'add' && c) addItem(c, 1, '');
-    else if (a === 'quick' && c) single(c, 1, '', '');
+    else if (a === 'add' && c) addItem(plainItem(c, 1));
+    else if (a === 'quick' && c) single(plainItem(c, 1), '');
     else if (a === 'checkout') checkout();
-    else if (a === 'qty+' || a === 'qty-') { pdq = Math.max(1, pdq + (a === 'qty+' ? 1 : -1)); $('pdQty').textContent = pdq; }
-    else if (a === 'pdAdd' && current) { addItem(current, pdq, $('pdMsg').value.trim()); openCart(); }
-    else if (a === 'orderNow' && current) single(current, pdq, $('pdMsg').value.trim(), $('pdDate').value);
+    else if (a === 'qty+' || a === 'qty-') { pdq = Math.max(1, pdq + (a === 'qty+' ? 1 : -1)); updatePrice(); }
+    else if (a === 'size') {
+      sel.size = Number(b.getAttribute('data-i'));
+      document.querySelectorAll('.opt').forEach(function (o) { o.classList.remove('on'); }); b.classList.add('on'); updatePrice();
+    }
+    else if (a === 'extra') { sel.extras[b.getAttribute('data-name')] = b.checked; updatePrice(); }
+    else if (a === 'pdAdd' && current) { addItem(buildItem(current, pdq, $('pdMsg').value.trim())); openCart(); }
+    else if (a === 'orderNow' && current) single(buildItem(current, pdq, $('pdMsg').value.trim()), $('pdDate').value);
     else if (a === 'thumb') {
       $('galMain').src = b.getAttribute('data-src');
       document.querySelectorAll('.gal-thumbs img').forEach(function (i) { i.classList.remove('on'); });
@@ -247,12 +348,19 @@
     var sb = window.supabase.createClient(S.supabaseUrl, S.supabaseKey);
     return Promise.all([
       sb.from('cakes').select('*').eq('published', true).order('created_at', { ascending: false }),
-      sb.from('categories').select('*').order('created_at', { ascending: true })
+      sb.from('categories').select('*').order('created_at', { ascending: true }),
+      sb.from('extras').select('*').order('created_at', { ascending: true })
     ]).then(function (r) {
       if (r[0].error) throw r[0].error;
       if (r[1].error) throw r[1].error;
+      var extraList = r[2].error ? [] : (r[2].data || []);
       CAKES = (r[0].data || []).map(function (x) {
-        return { id: x.id, name: x.name, price: x.price || 0, category: x.categories || [], images: x.images || [], description: x.description || '', details: x.details || [] };
+        var names = x.extras || [];
+        return {
+          id: x.id, name: x.name, price: x.price || 0, category: x.categories || [], images: x.images || [], description: x.description || '', details: x.details || [],
+          sizes: Array.isArray(x.sizes) ? x.sizes.map(function (z) { return { label: String(z.label || ''), price: Number(z.price) || 0 }; }).filter(function (z) { return z.label; }) : [],
+          extras: extraList.filter(function (e) { return names.indexOf(e.name) !== -1; }).map(function (e) { return { name: e.name, price: e.price || 0 }; })
+        };
       });
       CATS = (r[1].data || []).map(function (x) { return { key: x.name, name: x.name, img: x.img || '' }; });
     });
@@ -274,5 +382,5 @@
   var isCake = document.body.getAttribute('data-page') === 'cake';
   if ($('grid')) $('grid').innerHTML = '<div class="empty-state">Loading cakes...</div>';
   if ($('cakePage')) $('cakePage').innerHTML = '<div class="empty-state">Loading...</div>';
-  loadData().then(function () { if (isCake) cakePage(); else { home(); heroSlider(); } }).catch(showError);
+  loadData().then(function () { if (isCake) cakePage(); else { banner(); home(); heroSlider(); } }).catch(showError);
 })();

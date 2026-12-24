@@ -10,7 +10,7 @@
     return;
   }
   var sb = window.supabase.createClient(S.supabaseUrl, S.supabaseKey);
-  var state = { tab: 'add', cakes: [], cats: [], editing: null, photos: [], busy: false };
+  var state = { tab: 'add', cakes: [], cats: [], extras: [], editing: null, photos: [], busy: false };
 
   /* ---------- helpers ---------- */
   function msg(text, ok) {
@@ -56,7 +56,11 @@
       e.preventDefault();
       var b = e.target.querySelector('button'); b.disabled = true; b.textContent = 'Logging in...';
       sb.auth.signInWithPassword({ email: $('lEmail').value.trim(), password: $('lPass').value }).then(function (r) {
-        if (r.error) { b.disabled = false; b.textContent = 'Log in'; $('lErr').textContent = 'Wrong email or password.'; return; }
+        if (r.error) { b.disabled = false; b.textContent = 'Log in'; var m = String(r.error.message || '');
+          $('lErr').textContent = /invalid login/i.test(m) ? 'Wrong email or password, or this user was not created in Supabase > Authentication > Users.'
+            : /not confirmed/i.test(m) ? 'This user is not confirmed. In Supabase, recreate the user with "Auto Confirm User" ticked.'
+            : 'Login problem: ' + m;
+          return; }
         start();
       });
     });
@@ -66,10 +70,11 @@
   function loadAll() {
     return Promise.all([
       sb.from('cakes').select('*').order('created_at', { ascending: false }),
-      sb.from('categories').select('*').order('created_at', { ascending: true })
+      sb.from('categories').select('*').order('created_at', { ascending: true }),
+      sb.from('extras').select('*').order('created_at', { ascending: true })
     ]).then(function (r) {
       if (r[0].error) throw r[0].error; if (r[1].error) throw r[1].error;
-      state.cakes = r[0].data || []; state.cats = r[1].data || [];
+      state.cakes = r[0].data || []; state.cats = r[1].data || []; state.extras = r[2].error ? [] : (r[2].data || []);
     });
   }
 
@@ -88,10 +93,10 @@
   }
   function go(tab) {
     state.tab = tab;
-    var tabs = [['add', state.editing ? 'Edit Cake' : 'Add Cake'], ['cakes', 'My Cakes (' + state.cakes.length + ')'], ['cats', 'Categories']];
+    var tabs = [['add', state.editing ? 'Edit Cake' : 'Add Cake'], ['cakes', 'My Cakes (' + state.cakes.length + ')'], ['cats', 'Categories'], ['extras', 'Extras']];
     $('admTabs').innerHTML = tabs.map(function (t) { return '<button type="button" data-tab="' + t[0] + '" class="' + (t[0] === tab ? 'on' : '') + '">' + t[1] + '</button>'; }).join('');
     msg('');
-    if (tab === 'add') renderForm(); else if (tab === 'cakes') renderCakes(); else renderCats();
+    if (tab === 'add') renderForm(); else if (tab === 'cakes') renderCakes(); else if (tab === 'cats') renderCats(); else renderExtras();
   }
   function resetForm() { state.editing = null; state.photos = []; }
 
@@ -101,13 +106,21 @@
     var catBoxes = state.cats.length ? state.cats.map(function (k) {
       return '<label class="adm-check"><input type="checkbox" name="cat" value="' + esc(k.name) + '"' + ((c.categories || []).indexOf(k.name) > -1 ? ' checked' : '') + '> ' + esc(k.name) + '</label>';
     }).join('') : '<p class="adm-hint">No categories yet. Add some in the <b>Categories</b> tab first.</p>';
+    var extraBoxes = state.extras.length ? state.extras.map(function (x) {
+      return '<label class="adm-check"><input type="checkbox" name="ex" value="' + esc(x.name) + '"' + ((c.extras || []).indexOf(x.name) > -1 ? ' checked' : '') + '> ' + esc(x.name) + ' (+\u09F3 ' + Number(x.price || 0).toLocaleString('en-US') + ')</label>';
+    }).join('') : '<p class="adm-hint">No extras yet. Add some (like Extra chocolate) in the <b>Extras</b> tab.</p>';
     $('admBody').innerHTML = '<form class="adm-card" id="cakeForm">' +
       '<h2>' + (state.editing ? 'Edit cake' : 'Add a new cake') + '</h2>' +
       '<label class="pd-field" for="fName">Cake name</label><input class="pd-input" id="fName" placeholder="e.g. Red Velvet Cake" value="' + esc(c.name) + '" required>' +
-      '<label class="pd-field" for="fPrice">Price (taka, number only)</label><input class="pd-input" id="fPrice" type="number" min="0" inputmode="numeric" placeholder="1800" value="' + esc(c.price) + '">' +
+      '<label class="pd-field" for="fPrice">Price (taka). Used when you do not add sizes below</label><input class="pd-input" id="fPrice" type="number" min="0" inputmode="numeric" placeholder="1800" value="' + esc(c.price) + '">' +
       '<span class="pd-field">Category (tick one or more)</span><div class="adm-checks">' + catBoxes + '</div>' +
       '<label class="pd-field" for="fDesc">Description</label><textarea class="pd-input" id="fDesc" rows="4" placeholder="Soft sponge, creamy frosting...">' + esc(c.description) + '</textarea>' +
       '<label class="pd-field" for="fDet">Details (one per line)</label><textarea class="pd-input" id="fDet" rows="4" placeholder="Size: 1 pound&#10;Flavour: Red Velvet">' + esc((c.details || []).join('\n')) + '</textarea>' +
+      '<span class="pd-field">Sizes &amp; prices (optional)</span>' +
+      '<p class="adm-hint">Add one row per size, for example 1/2 pound = 900, 1 pound = 1800, 2 pound = 3400. Customers pick a size and the price changes.</p>' +
+      '<div id="sizeRows"></div><datalist id="sizeList"><option value="1/2 pound"><option value="1 pound"><option value="1.5 pound"><option value="2 pound"><option value="3 pound"><option value="4 pound"><option value="5 pound"></datalist>' +
+      '<div class="adm-actions" style="margin:6px 0 4px"><button class="btn btn-ghost" id="addSize" type="button">+ Add size</button><button class="btn btn-ghost" id="quickSize" type="button">Quick add: 1/2, 1, 2 pound</button></div>' +
+      '<span class="pd-field">Extras customers can add (tick the ones for this cake)</span><div class="adm-checks">' + extraBoxes + '</div>' +
       '<span class="pd-field">Photos (first photo is the cover)</span>' +
       '<div class="adm-photos" id="photoList"></div>' +
       '<label class="btn btn-ghost adm-add-photo">+ Add photos<input id="fFiles" type="file" accept="image/*" multiple hidden></label>' +
@@ -115,12 +128,23 @@
       '<div class="adm-actions"><button class="btn" id="saveBtn" type="submit">' + (state.editing ? 'Save changes' : 'Publish cake') + '</button>' +
       (state.editing ? '<button class="btn btn-ghost" id="cancelEdit" type="button">Cancel</button>' : '') + '</div></form>';
     renderPhotos();
+    (Array.isArray(c.sizes) ? c.sizes : []).forEach(function (z) { addSizeRow(z.label, z.price); });
+    $('addSize').addEventListener('click', function () { addSizeRow('', ''); });
+    $('quickSize').addEventListener('click', function () { ['1/2 pound', '1 pound', '2 pound'].forEach(function (l) { addSizeRow(l, ''); }); });
+    $('sizeRows').addEventListener('click', function (e) { var b = e.target.closest('.adm-x'); if (b) b.parentNode.remove(); });
     $('fFiles').addEventListener('change', function (e) {
       Array.prototype.forEach.call(e.target.files, function (f) { state.photos.push({ file: f, preview: URL.createObjectURL(f) }); });
       e.target.value = ''; renderPhotos();
     });
     $('cakeForm').addEventListener('submit', function (e) { e.preventDefault(); saveCake(); });
     var ce = $('cancelEdit'); if (ce) ce.addEventListener('click', function () { resetForm(); go('cakes'); });
+  }
+  function addSizeRow(label, price) {
+    var d = document.createElement('div'); d.className = 'adm-size';
+    d.innerHTML = '<input class="pd-input sz-l" list="sizeList" placeholder="e.g. 1 pound" value="' + esc(label || '') + '">' +
+      '<input class="pd-input sz-p" type="number" min="0" inputmode="numeric" placeholder="Price" value="' + esc(price == null ? '' : price) + '">' +
+      '<button type="button" class="adm-x" aria-label="Remove size">&#10005;</button>';
+    $('sizeRows').appendChild(d);
   }
   function renderPhotos() {
     var box = $('photoList'); if (!box) return;
@@ -152,7 +176,11 @@
         categories: Array.prototype.map.call(document.querySelectorAll('input[name=cat]:checked'), function (x) { return x.value; }),
         description: $('fDesc').value.trim(),
         details: $('fDet').value.split('\n').map(function (s) { return s.trim(); }).filter(Boolean),
-        images: urls, published: $('fPub').checked
+        images: urls, published: $('fPub').checked,
+        sizes: Array.prototype.map.call(document.querySelectorAll('#sizeRows .adm-size'), function (r) {
+          return { label: r.querySelector('.sz-l').value.trim(), price: parseInt(r.querySelector('.sz-p').value, 10) || 0 };
+        }).filter(function (z) { return z.label; }),
+        extras: Array.prototype.map.call(document.querySelectorAll('input[name=ex]:checked'), function (x) { return x.value; })
       };
       return state.editing ? sb.from('cakes').update(row).eq('id', state.editing.id) : sb.from('cakes').insert(row);
     }).then(function (r) {
@@ -168,7 +196,7 @@
   function renderCakes() {
     $('admBody').innerHTML = state.cakes.length ? '<div class="adm-list">' + state.cakes.map(function (c) {
       return '<div class="adm-row"><img src="' + esc((c.images || [])[0] || '') + '" alt="" onerror="this.style.visibility=\'hidden\'">' +
-        '<div class="adm-row-t"><b>' + esc(c.name) + '</b><span>' + (c.price ? '\u09F3 ' + Number(c.price).toLocaleString('en-US') : 'No price') + ' &middot; ' + esc((c.categories || []).join(', ') || 'No category') + '</span>' +
+        '<div class="adm-row-t"><b>' + esc(c.name) + '</b><span>' + (Array.isArray(c.sizes) && c.sizes.length ? c.sizes.length + ' sizes' : (c.price ? '\u09F3 ' + Number(c.price).toLocaleString('en-US') : 'No price')) + ' &middot; ' + esc((c.categories || []).join(', ') || 'No category') + '</span>' +
         (c.published ? '' : '<em>Hidden from website</em>') + '</div>' +
         '<div class="adm-row-a"><button class="btn btn-ghost" data-a="edit" data-id="' + c.id + '" type="button">Edit</button>' +
         '<button class="btn btn-ghost" data-a="toggle" data-id="' + c.id + '" type="button">' + (c.published ? 'Hide' : 'Show') + '</button>' +
@@ -217,6 +245,38 @@
         if (r.error) return msg(r.error.message, false);
         removeFiles(k && k.img ? [k.img] : []).then(loadAll).then(function () { go('cats'); });
       });
+    };
+  }
+
+  /* ---------- extras ---------- */
+  function renderExtras() {
+    $('admBody').innerHTML = '<form class="adm-card" id="exForm"><h2>Add an extra</h2>' +
+      '<p class="adm-hint">Things customers can add to a cake, with their own charge. Example: Extra chocolate = 100. Then tick them on each cake.</p>' +
+      '<label class="pd-field" for="xName">Extra name</label><input class="pd-input" id="xName" placeholder="e.g. Extra chocolate" required>' +
+      '<label class="pd-field" for="xPrice">Extra charge (taka)</label><input class="pd-input" id="xPrice" type="number" min="0" inputmode="numeric" placeholder="100" required>' +
+      '<div class="adm-actions"><button class="btn" id="exBtn" type="submit">Add extra</button></div></form>' +
+      '<div class="adm-list" style="margin-top:20px">' + (state.extras.length ? state.extras.map(function (x) {
+        return '<div class="adm-xrow"><div><b>' + esc(x.name) + '</b></div><input class="pd-input" type="number" min="0" value="' + esc(x.price || 0) + '" data-price-for="' + esc(x.name) + '">' +
+          '<div class="adm-row-a"><button class="btn btn-ghost" data-xsave="' + esc(x.name) + '" type="button">Save price</button><button class="btn btn-ghost del" data-xdel="' + esc(x.name) + '" type="button">Delete</button></div></div>';
+      }).join('') : '<p class="adm-hint">No extras yet.</p>') + '</div>';
+    $('exForm').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var btn = $('exBtn'); btn.disabled = true; btn.textContent = 'Saving...';
+      sb.from('extras').upsert({ name: $('xName').value.trim(), price: parseInt($('xPrice').value, 10) || 0 }).then(function (r) {
+        if (r.error) throw r.error; return loadAll();
+      }).then(function () { go('extras'); msg('Extra added.', true); })
+        .catch(function (err) { btn.disabled = false; btn.textContent = 'Add extra'; msg('Could not save: ' + (err.message || err) + ' (Did you run update.sql in Supabase?)', false); });
+    });
+    $('admBody').onclick = function (e) {
+      var s = e.target.closest('[data-xsave]'), d = e.target.closest('[data-xdel]');
+      if (s) {
+        var n = s.getAttribute('data-xsave'), inp = document.querySelector('[data-price-for="' + n.replace(/"/g, '\\"') + '"]');
+        sb.from('extras').upsert({ name: n, price: parseInt(inp.value, 10) || 0 }).then(function (r) { if (r.error) return msg(r.error.message, false); loadAll().then(function () { go('extras'); msg('Price saved.', true); }); });
+      } else if (d) {
+        var dn = d.getAttribute('data-xdel');
+        if (!confirm('Delete extra "' + dn + '"?')) return;
+        sb.from('extras').delete().eq('name', dn).then(function (r) { if (r.error) return msg(r.error.message, false); loadAll().then(function () { go('extras'); }); });
+      }
     };
   }
 
