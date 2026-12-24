@@ -132,7 +132,7 @@
         '<div class="bn-photo"><img alt="' + esc(x.cake.name) + '" src="' + esc(cover(x.cake)) + '"></div></a>';
     });
     box.style.display = 'block';
-    slider($('bnFrame'), slides, { interval: 1600, speed: 700, dots: true });
+    slider($('bnFrame'), slides, { interval: 1800, speed: 600, dots: true });
   }
 
   function home() {
