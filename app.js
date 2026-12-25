@@ -165,7 +165,7 @@
         '<div class="bn-photo"><img alt="' + esc(x.cat.name) + '" src="' + esc(x.img) + '"></div></a>';
     });
     box.style.display = 'block';
-    slider($('bnFrame'), slides, { interval: 1000, speed: 450, dots: seq.length <= 12 });
+    slider($('bnFrame'), slides, { interval: 1800, speed: 600, dots: seq.length <= 12 });
   }
 
   function home() {
