@@ -9,6 +9,23 @@
   var PH = 'data:image/svg+xml;utf8,' + encodeURIComponent(
     '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f7dfe3"/><stop offset="1" stop-color="#e3b7c1"/></linearGradient></defs><rect width="400" height="400" fill="url(#g)"/><text x="200" y="215" font-size="90" text-anchor="middle">&#127874;</text></svg>');
 
+  var FB_URL = S.facebook || 'https://www.facebook.com/profile.php?id=61596563594958';
+  var CAKE_ART = 'data:image/svg+xml;utf8,' + encodeURIComponent(
+    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400"><defs><linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fbe9ec"/><stop offset="1" stop-color="#ecc3cc"/></linearGradient></defs>' +
+    '<rect width="400" height="400" fill="url(#b)"/><ellipse cx="200" cy="338" rx="135" ry="14" fill="#b76e79" opacity=".28"/>' +
+    '<rect x="92" y="236" width="216" height="96" rx="14" fill="#fffaf5" stroke="#e9c3cb" stroke-width="3"/><rect x="92" y="236" width="216" height="28" rx="14" fill="#e9a9bb"/>' +
+    '<g fill="#e9a9bb"><circle cx="112" cy="264" r="11"/><circle cx="150" cy="268" r="13"/><circle cx="192" cy="265" r="11"/><circle cx="232" cy="269" r="13"/><circle cx="272" cy="264" r="11"/></g>' +
+    '<rect x="132" y="170" width="136" height="68" rx="12" fill="#fffaf5" stroke="#e9c3cb" stroke-width="3"/><rect x="132" y="170" width="136" height="24" rx="12" fill="#c98a9d"/>' +
+    '<g fill="#c98a9d"><circle cx="150" cy="194" r="9"/><circle cx="186" cy="197" r="10"/><circle cx="222" cy="195" r="9"/><circle cx="252" cy="197" r="9"/></g>' +
+    '<g fill="#c5a572"><rect x="176" y="128" width="8" height="42" rx="3"/><rect x="196" y="122" width="8" height="48" rx="3"/><rect x="216" y="128" width="8" height="42" rx="3"/></g>' +
+    '<g fill="#f5b942"><ellipse cx="180" cy="120" rx="6" ry="10"/><ellipse cx="200" cy="114" rx="6" ry="10"/><ellipse cx="220" cy="120" rx="6" ry="10"/></g></svg>');
+  var _sb = null;
+  function client() {
+    if (_sb) return _sb;
+    if (!S.supabaseUrl || /YOUR_/.test(S.supabaseUrl) || !window.supabase) return null;
+    _sb = window.supabase.createClient(S.supabaseUrl, S.supabaseKey); return _sb;
+  }
+
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function money(n) { return S.currency + ' ' + Number(n || 0).toLocaleString('en-US'); }
@@ -75,7 +92,7 @@
       '<footer class="footer" id="contact"><div class="wrap"><div class="footer-grid">' +
       '<div><div class="brand">Sweet <em>Cravings</em><small>Artisan Cakes &amp; Desserts</small></div><p style="margin-top:18px">Made with love, baked with passion. A little sweetness for every occasion.</p></div>' +
       '<div><h4>Explore</h4><ul><li><a href="index.html#categories">Categories</a></li><li><a href="index.html#cakes">Our Cakes</a></li><li><a href="index.html#story">Our Story</a></li><li><a href="index.html#order">How to Order</a></li></ul></div>' +
-      '<div><h4>Contact</h4><ul><li>WhatsApp: <a class="sc-phone" data-wa="hello" href="#" rel="noopener" target="_blank"></a></li><li>Call: <a class="sc-phone" data-tel="1" href="#"></a></li></ul></div>' +
+      '<div><h4>Contact</h4><ul><li>WhatsApp: <a class="sc-phone" data-wa="hello" href="#" rel="noopener" target="_blank"></a></li><li>Call: <a class="sc-phone" data-tel="1" href="#"></a></li><li>Facebook: <a href="' + FB_URL + '" rel="noopener" target="_blank">Visit our page</a></li></ul></div>' +
       '</div><div class="copy">&#169; <span id="year"></span> SWEET CRAVINGS. ALL RIGHTS RESERVED.</div></div></footer>' +
       '<a aria-label="Chat on WhatsApp" class="wa-float" data-wa="hello" href="#" rel="noopener" target="_blank"><svg viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0-7.7 13.6L3 21l4.5-1.2A9 9 0 1 0 12 3z"/></svg></a>' +
       '<div class="cart-overlay" id="cartOverlay" data-act="closeCart"></div>' +
@@ -117,22 +134,38 @@
       '<p>' + esc(c.description || 'Freshly baked and finished with love.') + '</p>' +
       '<div class="product-bottom"><div class="price">' + priceLabel(c) + '</div>' + actions + '</div></div></article>';
   }
+  function soonHtml(name) {
+    var wa = waLink('Hello ' + S.name + '! I would like to order a customized cake.' + (name ? '\n\nCategory: ' + name : '') + '\n\nOccasion: \nSize / pounds: \nFlavour: \nDelivery date: \nDesign idea: ');
+    return '<div class="soon"><div class="soon-art"><img alt="Customized cake" src="' + CAKE_ART + '"></div><div class="soon-text">' +
+      '<span class="eyebrow">Coming soon</span><h3>' + (name ? esc(name) + ' are on their way' : 'Our cakes are on their way') + '</h3>' +
+      '<p>We are preparing something special for this collection. Stay tuned with us and check back soon. New cakes appear here as soon as they are ready.</p>' +
+      '<p>Meanwhile, we would love to bake a <b>customized cake</b> just for you. Tell us your idea and we will make it real.</p>' +
+      '<div class="soon-btns"><a class="btn btn-wa" href="' + wa + '" rel="noopener" target="_blank">' + WA_ICON + 'Order a customized cake</a><a class="btn btn-ghost" href="index.html#categories">Other categories</a></div></div></div>';
+  }
   function cakesOf(key) { return CAKES.filter(function (c) { return cats(c).indexOf(key) !== -1; }); }
 
   function banner() {
     var box = $('catBanner'); if (!box) return;
-    var groups = CATS.map(function (c) { return { cat: c, cakes: cakesOf(c.key) }; }).filter(function (g) { return g.cakes.length; });
-    if (!groups.length) { box.style.display = 'none'; return; }
-    var rounds = Math.min(3, Math.max.apply(null, groups.map(function (g) { return g.cakes.length; })));
+    if (!CATS.length) { box.style.display = 'none'; return; }
     var seq = [];
-    for (var r = 0; r < rounds; r++) groups.forEach(function (g) { if (g.cakes[r]) seq.push({ cat: g.cat, cake: g.cakes[r] }); });
+    /* round 1: every category with its own thumbnail (a new category shows up straight away) */
+    CATS.forEach(function (c) {
+      var cakes = cakesOf(c.key);
+      seq.push({ cat: c, img: c.img || (cakes[0] ? cover(cakes[0]) : '') || CAKE_ART, line: cakes.length ? 'Explore the collection' : 'Coming soon &middot; customized cakes available' });
+    });
+    /* then the cakes inside each category, when there is room */
+    for (var r = 0; r < 3; r++) CATS.forEach(function (c) {
+      var cakes = cakesOf(c.key), k = r + (c.img ? 0 : 1);
+      if (cakes[k]) seq.push({ cat: c, img: cover(cakes[k]) || CAKE_ART, line: esc(cakes[k].name) + ' &middot; ' + esc(priceLabel(cakes[k])) });
+    });
+    seq = seq.slice(0, 24);
     var slides = seq.map(function (x) {
       return '<a class="bn-slide" href="' + catHref(x.cat.key) + '"><div class="bn-text"><span class="eyebrow">Shop by category</span><b>' + esc(x.cat.name) + '</b>' +
-        '<p>' + esc(x.cake.name) + ' &middot; ' + esc(priceLabel(x.cake)) + '</p><span class="bn-go">Explore &rarr;</span></div>' +
-        '<div class="bn-photo"><img alt="' + esc(x.cake.name) + '" src="' + esc(cover(x.cake)) + '"></div></a>';
+        '<p>' + x.line + '</p><span class="bn-go">Explore &rarr;</span></div>' +
+        '<div class="bn-photo"><img alt="' + esc(x.cat.name) + '" src="' + esc(x.img) + '"></div></a>';
     });
     box.style.display = 'block';
-    slider($('bnFrame'), slides, { interval: 1800, speed: 600, dots: true });
+    slider($('bnFrame'), slides, { interval: 1000, speed: 450, dots: seq.length <= 12 });
   }
 
   function home() {
@@ -141,7 +174,7 @@
     if (!CATS.length) { $('categories').style.display = 'none'; }
     else {
       grid.innerHTML = CATS.map(function (c) {
-        return '<a class="cat-card" href="' + catHref(c.key) + '"><div class="cat-media"></div><span>' + esc(c.name) + '<small>Explore</small></span></a>';
+        return '<a class="cat-card" href="' + catHref(c.key) + '"><div class="cat-media"></div><span>' + esc(c.name) + '<small>' + (cakesOf(c.key).length ? 'Explore' : 'Coming soon') + '</small></span></a>';
       }).join('');
       grid.querySelectorAll('.cat-card').forEach(function (card, idx) {
         var c = CATS[idx], slides = [];
@@ -160,8 +193,7 @@
     if (cur) $('cakesTitle').textContent = catName(cur);
 
     var list = CAKES.filter(function (c) { return !cur || cats(c).indexOf(cur) !== -1; });
-    $('grid').innerHTML = list.length ? list.map(cardHtml).join('')
-      : '<div class="empty-state"><b>No cakes here yet</b>New cakes are coming soon. <a href="index.html#cakes" style="text-decoration:underline">See all cakes</a></div>';
+    $('grid').innerHTML = list.length ? list.map(cardHtml).join('') : soonHtml(cur ? catName(cur) : '');
   }
 
   /* ---------- hero photo slider (all cake photos) ---------- */
@@ -345,7 +377,7 @@
   /* ---------- load cakes from the database ---------- */
   function loadData() {
     if (!S.supabaseUrl || /YOUR_/.test(S.supabaseUrl)) return Promise.reject(new Error('notconfigured'));
-    var sb = window.supabase.createClient(S.supabaseUrl, S.supabaseKey);
+    var sb = client();
     return Promise.all([
       sb.from('cakes').select('*').eq('published', true).order('created_at', { ascending: false }),
       sb.from('categories').select('*').order('created_at', { ascending: true }),

@@ -363,3 +363,15 @@ img{max-width:100%}
   .adm-xrow{grid-template-columns:1fr 100px}
   .adm-xrow .adm-row-a{grid-column:1/-1;justify-content:flex-start}
 }
+
+/* ===== facebook button, coming soon box ===== */
+.fb-btn{display:inline-flex;align-items:center;gap:8px;background:#1877f2;color:#fff;border-radius:40px;padding:8px 16px;font-size:12px;font-weight:500;letter-spacing:.05em;margin-bottom:18px;transition:.2s}
+.fb-btn:hover{background:#0f5fcc;transform:translateY(-1px)}
+.fb-btn svg{width:15px;height:15px;fill:#fff}
+.soon{grid-column:1/-1;display:grid;grid-template-columns:.8fr 1.2fr;gap:36px;align-items:center;background:var(--paper);border:1px solid var(--line);border-radius:26px;padding:26px;box-shadow:var(--shadow-sm)}
+.soon-art{border-radius:20px;overflow:hidden;aspect-ratio:1/1;background:var(--blush)}
+.soon-art img{width:100%;height:100%;object-fit:cover;display:block}
+.soon-text h3{font-family:var(--serif);font-weight:600;font-size:clamp(28px,3.6vw,42px);line-height:1.1;margin:8px 0 12px}
+.soon-text p{color:#6f5a61;margin:0 0 12px}
+.soon-btns{display:flex;gap:12px;flex-wrap:wrap;margin-top:18px}
+@media(max-width:760px){.soon{grid-template-columns:1fr;gap:20px;padding:18px}}
